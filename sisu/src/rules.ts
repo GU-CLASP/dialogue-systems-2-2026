@@ -1,3 +1,4 @@
+// Lab 2 的规则。按 L2-17 到 L2-22 读。写完去 src/dme.ts 的 L2-23、L2-24，规则要挂进状态机才会跑。
 import {
   Question,
   TotalInformationState,
@@ -69,7 +70,9 @@ export const rules: Rules = {
       for (const move of is.shared.lu!.moves) {
         if (move.type === "ask") {
           const q = move.content;
-          // [lab2] [Task 2] Keep a repeated question from being pushed onto the QUD again.
+          // TODO L2-17: 同一个问题不要再压进 QUD
+          // qud.some，用 objectsEqual 和现有问题比。已经在里面就不要 return 新的 qud。
+          // select_icm 道歉后会再问一遍 Which day?。没有这一段，同一个问题会叠两层。
           const alreadyThere = is.shared.qud.some((existing) =>
             objectsEqual(existing, q),
           );
@@ -146,7 +149,10 @@ export const rules: Rules = {
     }
   },
 
-  /** [lab2] [Task 2] Turn an empty user move list into an apology action. */
+  // TODO L2-18: integrate_not_understood
+  // lu.speaker 是 "usr"，而且 Array.isArray(lu.moves) && lu.moves.length === 0。
+  // 这时 agenda 最前面插入 { type: "icm", content: null }。
+  // nlu() 没听懂时返回的就是空数组。后面 select_icm 会把它说成道歉。
   integrate_not_understood: ({ is }) => {
     const lu = is.shared.lu;
     if (
@@ -166,6 +172,7 @@ export const rules: Rules = {
     }
   },
 
+  // 原版骨架上的 rule 2.7、2.8。Lab 2 的下一步是 L2-19。
   /** TODO rule 2.7 integrate_usr_quit */
 
   /** TODO rule 2.8 integrate_sys_quit */
@@ -176,7 +183,9 @@ export const rules: Rules = {
   /** rule 2.5 */
   downdate_qud: ({ is }) => {
     const q = is.shared.qud[0];
-    // Silence after the room is known leaves QUD empty. The rule does not apply.
+    // TODO L2-19: QUD 空了这条规则就不适用
+    // 最上面没有问题就 return。房间已经答完再收到 silence 时，qud 是空的。
+    // 不挡的话，后面 resolves 会拿到 undefined。L2-8 测的就是这一段。
     if (!q) return;
     for (const p of is.shared.com) {
       if (resolves(p, q)) {
@@ -359,7 +368,11 @@ export const rules: Rules = {
     }
   },
 
-  /** [lab2] [Task 2] Apologise, then repeat the unanswered plan question. */
+  // TODO L2-20: select_icm
+  // agenda[0].type 是 "icm" 才进。
+  // next_moves 先放 { type: "icm", content: "sem*neg" }。
+  // plan[0] 是 findout 或 raise，而且 content 有值，再追加 { type: "ask", content: step.content }。
+  // 然后 agenda 去掉这一条。plan 不动，所以下一轮还会再问。L2-4 里的 "Sorry, I didn't understand. Which day?" 就是这两句。
   select_icm: ({ is }) => {
     if (is.private.agenda[0] && is.private.agenda[0].type === "icm") {
       const moves: Move[] = [{ type: "icm", content: "sem*neg" }];
@@ -383,7 +396,10 @@ export const rules: Rules = {
 
   },
 
-    /** [lab2] [VG-A] No speech was received. */
+  // TODO L2-21: integrate_no_contact
+  // 用户的 move 里有 { type: "icm", content: "con*neg" }。
+  // agenda 最前面插入 { type: "no_contact", content: null }。
+  // 测试里 "(silence)" 送的就是这个 move。isu.ts 没听见时也送这个。
   integrate_no_contact: ({ is }) => {
     const lu = is.shared.lu;
     if (lu && lu.speaker === "usr") {
@@ -402,7 +418,11 @@ export const rules: Rules = {
     }
   },
 
-  /** [lab2] [VG-A] Ask if the user is there, then repeat the open question. */
+  // TODO L2-22: select_no_contact
+  // agenda[0].type 是 "no_contact"。
+  // next_moves 先放 { type: "icm", content: "con*neg" }，nlg 会说 "Are you there?"。
+  // plan 上还有 findout 或 raise，再追加那道 ask。没有未完成的问题就只说第一句。
+  // agenda 去掉这一条。L2-6 只有 "Are you there?"，L2-7 是 "Are you there? Which day?"。
   select_no_contact: ({ is }) => {
     if (is.private.agenda[0] && is.private.agenda[0].type === "no_contact") {
       const moves: Move[] = [{ type: "icm", content: "con*neg" }];

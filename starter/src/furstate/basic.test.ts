@@ -43,9 +43,10 @@ describe("Furstate tests", () => {
       },
 
       ListeningTest: {
-        /**
-         * @todo listening test
-         */
+        // TODO L3-13: 听的测试
+        // 先等 WS_CONNECTED，再发 LISTEN。
+        // RECOGNISED 或 ASR_NOINPUT 都进 Progress，然后再等 LISTEN_COMPLETE 才到 Done。
+        // 和 dm.ts 的 Ask 同一条顺序：没听见时先 ASR_NOINPUT，再 LISTEN_COMPLETE。
         initial: "Start",
         states: {
           Start: {

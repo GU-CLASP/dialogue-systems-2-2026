@@ -1,3 +1,4 @@
+// Lab 2 的类型。本文件只看 L2-15、L2-16。规则在 src/rules.ts。
 import { SpeechStateExternalEvent } from "speechstate";
 
 type Individuals = Predicates;
@@ -28,7 +29,10 @@ export type Question = WhQuestion;
 type WhQuestion = { type: "whq"; predicate: string };
 
 interface OtherMove {
-  type: "greet" | "request" | "icm"; // [lab2] [Task 2] Move for negative understanding.
+  // TODO L2-15: 负反馈也是一种 move
+  // type 加上 "icm"。content 用字符串："sem*neg" 是没听懂，"con*neg" 是没接触上。
+  // L2-13 的 nlg 靠这两个字符串选句子。select_icm / select_no_contact 把它们放进 next_moves。
+  type: "greet" | "request" | "icm";
   content: null | string;
 }
 interface AnswerMove {
@@ -49,8 +53,11 @@ export type Action = {
     | "raise"
     | "findout"
     | "consultDB"
-    | "icm" // [lab2] [Task 2] Agenda action that triggers the apology.
-    | "no_contact"; // [lab2] [VG-A] Agenda action for no contact.
+    // TODO L2-16: agenda 上的两种新动作
+    // "icm" 给没听懂。integrate_not_understood 推进 agenda，select_icm 把它说出来。
+    // "no_contact" 给没人说话。integrate_no_contact 推进 agenda，select_no_contact 把它说出来。
+    | "icm"
+    | "no_contact";
   content: null | Question;
 };
 

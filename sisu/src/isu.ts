@@ -1,3 +1,4 @@
+// Lab 2 的语音页面。VG-A、VG-B 从 L2-28 读到 L2-33。规则本身在 src/rules.ts，先看 src/dme.ts 的 L2-23、L2-24。
 import { createActor, setup, AnyMachineSnapshot, sendTo, assign, fromPromise } from "xstate";
 import { Settings, speechstate } from "speechstate";
 import { KEY, REGION } from "./azure";
@@ -60,10 +61,16 @@ const azureCredentials = {
 
 // [Extra] Whether this listen turn heard speech.
 let heardThisTurn = false;
-// [lab2] [VG-B] Moves for the utterance just heard. Retrieval is async, so speaking waits for this.
+// TODO L2-28: 这一轮听懂的 moves
+// pendingMoves 一开始是 Promise.resolve([])。检索是异步的，所以先把 promise 放在这里。
+// 下面 actors.understand 就是 fromPromise(async () => pendingMoves)。
+// Understanding 等到它 resolve，再把 moves 用 SAYS 送给 dme。
 let pendingMoves: Promise<Move[]> = Promise.resolve([]);
 
-// [lab2] [VG-A] No speech in this listen turn. Same move the tests send for "(silence)".
+// TODO L2-29: 这一轮没人说话
+// heardThisTurn = true，避免 LISTEN_COMPLETE 再报一次。
+// pendingMoves 直接 resolve 成 [{ type: "icm", content: "con*neg" }]。和测试里 L2-1 的 "(silence)" 是同一个 move。
+// 聊天记录写一行 "(silence)"。
 function reportNoContact() {
   heardThisTurn = true;
   pendingMoves = Promise.resolve([{ type: "icm", content: "con*neg" }]);
@@ -97,7 +104,10 @@ const dmMachine = setup({
       });
     },
     listen: ({ context }) => {
-      heardThisTurn = false; // [Extra] Reset before a new listen turn.
+      // TODO L2-30: 新的一轮听之前先清空
+      // heardThisTurn = false。pendingMoves 重新变成 Promise.resolve([])。
+      // 然后 ssRef 发 LISTEN。没听见时 L2-31 才能看出来这一轮是空的。
+      heardThisTurn = false;
       pendingMoves = Promise.resolve([]);
       context.ssRef.send({
         type: "LISTEN",
@@ -169,7 +179,10 @@ const dmMachine = setup({
             },
             Recognising: {
               on: {
-                // [lab2] [VG-A] Nothing was heard: ask "Are you there?" instead of listening forever.
+                // TODO L2-31: 听完了，但是这一轮没有字
+                // LISTEN_COMPLETE 且 !heardThisTurn：调用 L2-29，去 Understanding。
+                // ASR_NOINPUT 且 !heardThisTurn：同样调用 L2-29。
+                // heardThisTurn 已经是 true 就走原来的 Understanding，不再报没接触上。
                 LISTEN_COMPLETE: [
                   {
                     guard: () => !heardThisTurn,
@@ -191,7 +204,9 @@ const dmMachine = setup({
                         pushChatLine("usr", event.value[0]?.utterance ?? "");
                       }
                     },
-                    // [lab2] [VG-B] Near-miss sentences go to Qdrant. Exact sentences stay on the table.
+                    // TODO L2-32: 听见的句子交给 VG-B
+                    // utterance 取 event.value[0].utterance，没有就用空字符串。
+                    // pendingMoves = nluWithRetrieval(utterance)。精确表优先，没有再去 Qdrant。见 L2-27。
                     ({ event }) => {
                       const utterance =
                         event.type === "RECOGNISED"
@@ -201,7 +216,7 @@ const dmMachine = setup({
                     },
                   ],
                 },
-                // [lab2] [VG-A] The microphone timed out with no speech.
+                // L2-31 的另一条入口：麦克风超时，而且这一轮还没听见字。
                 ASR_NOINPUT: {
                   guard: () => !heardThisTurn,
                   target: "Understanding",
@@ -289,7 +304,8 @@ const dmMachine = setup({
 // [Extra] Actor without the Stately inspector.
 export const dmActor = createActor(dmMachine).start();
 
-// [lab2] [VG-B] Fill Qdrant before the first near-miss sentence. Failure leaves the exact table in place.
+// TODO L2-33: 页面一加载就灌听懂表
+// ensureNluSeeded()。失败只 console.warn，精确表还在，第一句近义句才走检索。
 void ensureNluSeeded().catch((error) => {
   console.warn(
     "[VG-B] Qdrant seed failed. Near-miss sentences stay on the exact table.",

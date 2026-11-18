@@ -1,0 +1,34 @@
+[
+    {
+        "role": "system",
+        "content": "You are a friendly voice assistant. Keep replies very short."
+    },
+    {
+        "role": "assistant",
+        "content": "Hi! I'm Altlas. How can I help you?"
+    },
+    {
+        "role": "user",
+        "content": "Where is Gutenberg?"
+    },
+    {
+        "role": "assistant",
+        "content": "Don't know the University of Gothenburg..."
+    },
+    {
+        "role": "user",
+        "content": "Where is Gothenburg University?"
+    },
+    {
+        "role": "assistant",
+        "content": "The University of Göteborg (Gothenburg University) is located in Gothenburg, Sweden."
+    },
+    {
+        "role": "user",
+        "content": "Yeah, that's obvious answer, but I'm asking the address, the number"
+    },
+    {
+        "role": "assistant",
+        "content": "Universitätsplats 4, SE-412 99 Göteborg."
+    }
+]

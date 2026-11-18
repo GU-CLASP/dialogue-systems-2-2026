@@ -1,3 +1,4 @@
+// Lab 2 的测试。先读 L2-1，再按 L2-2 到 L2-8 看每段对话。实现从 src/is.ts 的 L2-9 开始。
 import { setup, createActor, sendTo, assign, waitFor } from "xstate";
 import { describe, expect, test } from "vitest";
 import { DMEContext, DMEEvent, NextMovesEvent } from "../src/types";
@@ -56,6 +57,10 @@ describe("DME tests", () => {
                   type: "SAYS",
                   value: {
                     speaker: "usr",
+                    // TODO L2-1: 测试里的沉默
+                    // 用户那句是 "(silence)" 时，不要走 nlu()。
+                    // 直接送 { type: "icm", content: "con*neg" }。这就是 L2-21 要接住的 move。
+                    // 其它句子仍用 nlu(event.value)。听不懂时 nlu 返回 []，L2-18 会道歉。
                     moves: 
                       event.value === "(silence)" 
                       ? [{type: "icm", content: "con*neg"}]
@@ -136,7 +141,9 @@ describe("DME tests", () => {
     ]);
   });
 
-  // [lab2] [Task 1] Friday and Dialogue Systems 2 resolve to G212.
+  // TODO L2-2: 周五的房间
+  // Hello → Where is the lecture? → Which day? → Friday → Which course? → Dialogue Systems 2 → The lecture is in G212.
+  // 这组先写成会失败的测试，再改 is.ts 和 nlug.ts。
   describe("room depends on day: Friday", () => {
     runTest([
       { speaker: "sys", message: "Hello! You can ask me anything!" },
@@ -149,7 +156,8 @@ describe("DME tests", () => {
     ]);
   });
 
-  // [lab2] [Task 1] Thursday and Dialogue Systems 2 resolve to J440.
+  // TODO L2-3: 周四的房间
+  // 和 L2-2 同一条路径，Thursday 之后最后一句是 The lecture is in J440.
   describe("room depends on day: Thursday", () => {
     runTest([
       { speaker: "sys", message: "Hello! You can ask me anything!" },
@@ -162,7 +170,9 @@ describe("DME tests", () => {
     ]);
   });
 
-  // [lab2] [Task 2] An unknown utterance gets an apology, and the open question is repeated.
+  // TODO L2-4: 没听懂，再把问题问一遍
+  // bla bla 之后是 Sorry, I didn't understand.
+  // 已经问过 Which day? 再来一句 bla bla，系统要说 Sorry, I didn't understand. Which day?
   describe("negative understanding", () => {
     runTest([
       { speaker: "sys", message: "Hello! You can ask me anything!" },
@@ -175,7 +185,9 @@ describe("DME tests", () => {
     ]);
   });
   
-  // [lab2] [Task 2] After several unknown utterances, Friday and Dialogue Systems 2 still resolve to G212.
+  // TODO L2-5: 道歉几次之后仍然能查出 G212
+  // 日子、课程两处都先 bla bla，再分别答 Friday 和 Dialogue Systems 2。
+  // 最后一句仍是 The lecture is in G212。
   describe("room after repeated questions", () => {
     runTest([
       { speaker: "sys", message: "Hello! You can ask me anything!" },
@@ -194,7 +206,8 @@ describe("DME tests", () => {
     ]);
   });
 
-    // [lab2] [VG-A] No contact before any question.
+  // TODO L2-6: 还没提问就没人说话
+  // 问候之后用户说 "(silence)"。系统只回 Are you there?
   describe("negative contact", () => {
     runTest([
       { speaker: "sys", message: "Hello! You can ask me anything!" },
@@ -203,7 +216,9 @@ describe("DME tests", () => {
     ]);
   });
 
-  // [lab2] [VG-A] No contact while a question is open, then still find the room.
+  // TODO L2-7: 问题还开着时没人说话，然后继续查房间
+  // Which day? 之后是 "(silence)"，系统说 Are you there? Which day?
+  // 接着 Friday、Dialogue Systems 2，最后 The lecture is in G212.
   describe("contact failure then room", () => {
     runTest([
       { speaker: "sys", message: "Hello! You can ask me anything!" },
@@ -218,7 +233,9 @@ describe("DME tests", () => {
     ]);
   });
 
-  // Silence after the answer used to crash: QUD is empty, so there is nothing to downdate.
+  // TODO L2-8: 房间已经说完，再沉默
+  // 先走到 The lecture is in G212，然后再 "(silence)"。系统只说 Are you there?
+  // 这时 QUD 是空的。L2-19 要让 downdate_qud 直接返回。
   describe("contact failure after the room is known", () => {
     runTest([
       { speaker: "sys", message: "Hello! You can ask me anything!" },

@@ -1,4 +1,5 @@
 
+// Lab 3 VG-2。本文件按 TODO 1 到 TODO 11 读。做完后 dm.ts 的 spstRef 用 spawn(furstate)。
 // TODO 1: 再从 xstate 引入 assign、enqueueActions。
 // 用途：WebSocket 还没连上时，dm.ts 已经会发 PREPARE。先记在 context 里，连上后再补发。
 import { setup, fromCallback, sendTo, sendParent, assign, enqueueActions } from "xstate";

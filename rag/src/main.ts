@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+// Lab 1 建库。本文件按 L1-3 到 L1-9 读。对话在 starter/src/dm.ts，从 L1-10 接着看。
 import { Command } from "commander";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import { readFile, readdir } from "node:fs/promises";
@@ -21,12 +22,9 @@ const openai = new OpenAI({
 const program = new Command();
 program.name("npx tsx src/main.ts").description("Qdrant CLI").version("1.0.0");
 
-export function hello(name: string, options: any) {
-  const message = `Hello, ${name}!`;
-  return options.uppercase ? message.toUpperCase() : message;
-}
-
-/** 把一段文字变成 384 维向量（须与 createCollection 的 size 一致） */
+// TODO L1-3: embed
+// 调 Ollama 的 embeddings.create。模型 qwen3-embedding，dimensions: 384。
+// createCollection 的 size 也是 384。dm.ts 里查库用的是同一个函数，维度不一致 Qdrant 会拒。
 const embed = async (input: string) =>
   openai.embeddings
     .create({
@@ -36,6 +34,11 @@ const embed = async (input: string) =>
     })
     .then((result) => result.data[0].embedding);
 
+export function hello(name: string, options: any) {
+  const message = `Hello, ${name}!`;
+  return options.uppercase ? message.toUpperCase() : message;
+}
+
 /** Commander demonstration */
 program
   .command("hello")
@@ -44,10 +47,9 @@ program
     console.log(hello(name, options));
   });
 
-/**
- * 读一个文件并切成小块（chunks）
- * 优先按 \n\n\n（爬虫导出的章节分隔）切开，便于检索更准
- */
+// TODO L1-4: 把一个 txt 切成块
+// RecursiveCharacterTextSplitter。chunkSize: 500，chunkOverlap: 50。
+// separators 第一个是 "\n\n\n"：labs/lab1/data 里爬出来的章节就是用这个分开的。
 const makeChunksFromFile = async (filepath: string) => {
   const splitter = new RecursiveCharacterTextSplitter({
     chunkSize: 500,
@@ -82,13 +84,10 @@ const renderProgress = (
   if (current >= total) process.stdout.write("\n");
 };
 
-/**
- * 把若干文本块变成 Qdrant points：
- * - vector: embedding
- * - payload.text: 原文（检索后给 LLM 用）
- * - payload.source: 来源文件名（metadata，方便调试/过滤）
- * 顺序处理 chunk，才能稳定刷新进度条
- */
+// TODO L1-5: 每一块变成一个 point
+// id 用 uuid。vector 是 L1-3 的 embedding。
+// payload.text 是原文，dm.ts 的 retrieve 读的就是这个字段。
+// payload.source 是文件名，queryCollection 打日志时用来看命中了哪一页。
 const chunksToPoints = async (
   chunks: string[],
   sourcePath: string,
@@ -120,6 +119,9 @@ program
     chunks.forEach((c, ix) => console.log(ix, "\n", c));
   });
 
+// TODO L1-6: createCollection
+// client.createCollection。vectors: { size: 384, distance: "Cosine" }。
+// 名字后面 addFolder 和 dm.ts 的 RAG_COLLECTION 要用同一个，现在是 gu_support_all。
 program
   .command("createCollection")
   .description("Create a collection")
@@ -131,7 +133,9 @@ program
     console.log(`Succesfully created collection: ${name}`);
   });
 
-/** 导入单个文件 */
+// TODO L1-7: addData
+// 一个文件：makeChunksFromFile，再 chunksToPoints，再 client.upsert(collection, { wait: true, points })。
+// wait: true 表示写完才返回。L1-8 对每个文件做的就是这一串。
 program
   .command("addData")
   .description("Chunk data at <path> and add it to a collection.")
@@ -149,10 +153,9 @@ program
     );
   });
 
-/**
- * Lab 建议的批量导入：扫描文件夹里所有 .txt，逐个入库
- * 用法：npx tsx src/main.ts addFolder gu_support_all ../labs/lab1/data
- */
+// TODO L1-8: addFolder
+// readdir 里只留 .txt。逐个文件走 L1-7，不要 Promise.all，避免一次把 Ollama 打满。
+// 命令：npx tsx src/main.ts addFolder gu_support_all ../labs/lab1/data
 program
   .command("addFolder")
   .description("Add all .txt files from a folder into a collection.")
@@ -188,7 +191,10 @@ program
     console.log(`\nDone. Added ${files.length} files into ${collection}`);
   });
 
-/** 用自然语言查询：先 embed 问题，再在 collection 里找最相似的若干块 */
+// TODO L1-9: queryCollection
+// 先 embed(query)，再 client.query。with_payload: true，query 是那个向量。
+// -k / --limit 默认 5。VG 里改返回条数，改的就是这个 limit。
+// dm.ts 的 retrieve 也是 limit: 5，和这里的默认值对齐。
 program
   .command("queryCollection")
   .description("Query the collection")
