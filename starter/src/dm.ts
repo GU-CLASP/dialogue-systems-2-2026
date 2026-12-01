@@ -1,4 +1,4 @@
-// Lab 1 对话。本文件按 L1-10 到 L1-28 从上往下读。类型是 L1-1、L1-2，建库是 L1-3 到 L1-9。
+// Lab 1 dialogue. Read this file from L1-10 through L1-28, top to bottom. Types are L1-1 and L1-2; building the database is L1-3 through L1-9.
 import { assign, createActor, fromPromise, setup } from "xstate";
 import { Settings, speechstate } from "speechstate";
 import { KEY, REGION, TOKEN_ENDPOINT } from "./credentials";
@@ -8,20 +8,20 @@ import { QdrantClient } from "@qdrant/js-client-rest";
 import { furstate } from "./furstate/main.ts";
 
 const qdrant = new QdrantClient({ host: "localhost", port: 6333 });
-const RAG_COLLECTION = "gu_support_all"; // 和 L1-6、L1-8 建库时的名字一致
+const RAG_COLLECTION = "gu_support_all"; // Same name used when building the database in L1-6 and L1-8
 
-// TODO L1-10: 连 Ollama
-// baseURL 是 http://localhost:11434/v1/，apiKey 写 "ollama" 即可。dangerouslyAllowBrowser: true，因为这段跑在页面里。
-// chat.completions 和 embeddings 都走这个客户端。模型和 L1-3 的建库是同一个 Ollama。
+// TODO L1-10: connect to Ollama
+// baseURL is http://localhost:11434/v1/, and apiKey can be "ollama". dangerouslyAllowBrowser: true, because this runs in the page.
+// Both chat.completions and embeddings go through this client. The model is the same Ollama used to build the database in L1-3.
 const openai = new OpenAI({
   baseURL: "http://localhost:11434/v1/",
   apiKey: "ollama",
   dangerouslyAllowBrowser: true,
 });
 
-// TODO L1-11: 问句变成向量
-// 和 rag/src/main.ts 的 L1-3 同一组参数：model "qwen3-embedding"，dimensions: 384。
-// retrieve 拿返回的数组去 qdrant.query。维度和 collection 的 size 必须一样。
+// TODO L1-11: turn the question into a vector
+// Same parameters as L1-3 in rag/src/main.ts: model "qwen3-embedding", dimensions: 384.
+// retrieve uses the returned array for qdrant.query. The dimension must match the collection size.
 const embed = async (input: string) =>
   openai.embeddings
     .create({
@@ -53,9 +53,9 @@ const settings: Settings = {
   bargeIn: false,
 };
 
-// TODO L1-12: 暂停口令
-// 小写再 trim。整句是 stop、pause、goodbye、good bye、exit，或者包含 "stop listening"、"that's all"。
-// Ask 的 LISTEN_COMPLETE 第一条 guard 用它。命中就去 Paused，不检索、不调 LLM。
+// TODO L1-12: pause commands
+// Lowercase, then trim. The whole utterance is stop, pause, goodbye, good bye, or exit, or it contains "stop listening" or "that's all".
+// The first guard on Ask's LISTEN_COMPLETE uses this. A match goes to Paused, with no retrieval and no LLM call.
 function isStopCommand(utterance: string) {
   const t = utterance.toLowerCase().trim();
   return (
@@ -75,11 +75,11 @@ const dmMachine = setup({
     events: {} as DMEvents,
   },
   actions: {
-    // TODO L1-13: 说、听、停
-    // spst.speak 发 { type: "SPEAK", value: { utterance } }。
-    // spst.listen 发 { type: "LISTEN" }。
-    // 下面的 spst.stop 发 { type: "STOP" }。
-    // Lab 1 的 spstRef 是 SpeechState。Lab 3 换成 furstate 之后，这三个事件名不变；furstate 的 TODO 2C、4、5 负责真正发出去。
+    // TODO L1-13: speak, listen, stop
+    // spst.speak sends { type: "SPEAK", value: { utterance } }.
+    // spst.listen sends { type: "LISTEN" }.
+    // spst.stop below sends { type: "STOP" }.
+    // In Lab 1, spstRef is SpeechState. After Lab 3 switches it to furstate, these three event names stay the same; furstate TODO 2C, 4, and 5 actually send them.
     "spst.speak": ({ context }, params: { utterance: string }) =>
       context.spstRef.send({
         type: "SPEAK",
@@ -93,9 +93,9 @@ const dmMachine = setup({
         type: "LISTEN",
       }),
 
-    // TODO L1-14: 开场白写进 messages
-    // assign 追加一条 { role: "assistant", content: "Hi! I'm Altlas. How can I help you?" }。
-    // WaitToStart 的 CLICK 调用它。Speaking 朗读的是 messages 的最后一条，所以下一状态会把这句说出来。
+    // TODO L1-14: write the greeting into messages
+    // assign appends { role: "assistant", content: "Hi! I'm Altlas. How can I help you?" }.
+    // WaitToStart's CLICK calls it. Speaking reads the last message, so the next state says this line.
     appendGreeting: assign(({ context }) => ({
       messages: [
         ...context.messages,
@@ -103,9 +103,9 @@ const dmMachine = setup({
       ],
     })),
 
-    // TODO L1-15: 用户那句写进 messages
-    // 文字取 context.lastResult?.[0]?.utterance，没有就用空字符串。
-    // role 是 "user"。Ask 在去 Retrieve 或 Paused 时调用，所以 LLM 能看见之前每一轮。
+    // TODO L1-15: write the user's utterance into messages
+    // The text is context.lastResult?.[0]?.utterance, or an empty string if there is none.
+    // role is "user". Ask calls this on the way to Retrieve or Paused, so the LLM can see every previous turn.
     appendUserFromSpeech: assign(({ context }) => {
       const utterance = context.lastResult?.[0]?.utterance ?? "";
       return {
@@ -116,9 +116,9 @@ const dmMachine = setup({
       };
     }),
 
-    // TODO L1-16: LLM 的回复写进 messages
-    // event.output 就是 chatCompletion return 的 { role: "assistant", content }。
-    // ChatCompletion 的 onDone 调用它，然后回到 Speaking，把这条念出来。
+    // TODO L1-16: write the LLM reply into messages
+    // event.output is the { role: "assistant", content } returned by chatCompletion.
+    // ChatCompletion's onDone calls this, then returns to Speaking, which reads the new line aloud.
     appendAssistantFromLLM: assign(({ context, event }) => {
       const message = (
         event as { output: { role: "assistant"; content: string } }
@@ -128,15 +128,15 @@ const dmMachine = setup({
       };
     }),
 
-    // L1-13 的 STOP。暂停时调用。furstate TODO 5 收到后连发 listen.stop 和 speak.stop。
+    // STOP from L1-13. Called when pausing. furstate TODO 5 then sends listen.stop and speak.stop one after the other.
     "spst.stop": ({ context }) =>
       context.spstRef.send({ type: "STOP" }),
   },
   actors: {
     // TODO L1-17: chatCompletion
-    // fromPromise。input 是 { messages, ragContext }。
-    // 下面先做 L1-18 的增强，再 openai.chat.completions.create，model: "llama3.2"。
-    // return { role: "assistant", content }。这个对象就是 L1-16 的 event.output。
+    // fromPromise. input is { messages, ragContext }.
+    // Do the L1-18 augmentation below, then openai.chat.completions.create with model: "llama3.2".
+    // return { role: "assistant", content }. That object is event.output in L1-16.
     chatCompletion: fromPromise(
       async ({
         input,
@@ -150,11 +150,11 @@ const dmMachine = setup({
           input.messages.find((m) => m.role === "system")?.content ??
           "You are a friendly voice assistant. Keep replies very short.";
 
-        // TODO L1-18: 把检索结果拼进 system
-        // history 去掉原来的 system，只留 user 和 assistant。
-        // augmentedSystem = 原来的 system + “用下面的文档、没有就说不知道、回答要短” + RELEVANT DOCUMENTS。
-        // ragContext 为空时，文档那一段写成 "(no documents retrieved)"。
-        // messagesForLLM 第一条是这条新 system，后面接 history。
+        // TODO L1-18: fold the retrieval results into the system message
+        // history drops the original system message and keeps only user and assistant.
+        // augmentedSystem = the original system + "use the documents below, say you don't know if they don't contain the answer, keep the reply short" + RELEVANT DOCUMENTS.
+        // When ragContext is empty, the documents section is "(no documents retrieved)".
+        // The first messagesForLLM entry is this new system message, followed by history.
         const history = input.messages.filter((m) => m.role !== "system");
 
         const augmentedSystem = `${baseSystem}
@@ -189,9 +189,9 @@ ${input.ragContext || "(no documents retrieved)"}
     ),
 
     // TODO L1-19: retrieve
-    // input.query 是用户刚说的那句。先 L1-11 的 embed，再 qdrant.query。
-    // collection 是 gu_support_all。with_payload: true，limit: 5，和 L1-9 的默认条数一样。
-    // 每个 point 取 payload.text，用 "\n\n---\n\n" 拼成一个字符串返回。ChatCompletion 把它放进 ragContext。
+    // input.query is the utterance the user just said. First embed from L1-11, then qdrant.query.
+    // The collection is gu_support_all. with_payload: true, limit: 5, the same default count as L1-9.
+    // Take payload.text from each point and join them with "\n\n---\n\n". ChatCompletion puts that string in ragContext.
     retrieve: fromPromise(
       async ({ input }: { input: { query: string } }) => {
         console.log("[RAG] query:", input.query);
@@ -212,10 +212,10 @@ ${input.ragContext || "(no documents retrieved)"}
   },
 }).createMachine({
   context: ({ spawn }) => ({
-    // TODO L1-20: 初始 context
-    // Lab 1 原来是 spawn(speechstate, { input: settings })。Lab 3 VG-2 换成 spawn(furstate)。
-    // 上面的 settings 只给 SpeechState；换成 furstate 之后没人读它。没说话的超时在 furstate TODO 4，no_speech_timeout: 8。
-    // ragContext 先是 ""。messages 第一条是 system，content 要求回复很短。L1-18 会把这条当成 baseSystem。
+    // TODO L1-20: initial context
+    // Lab 1 used spawn(speechstate, { input: settings }). Lab 3 VG-2 uses spawn(furstate).
+    // settings above is only for SpeechState; after the switch to furstate, nothing reads it. The no-speech timeout is in furstate TODO 4, no_speech_timeout: 8.
+    // ragContext starts as "". The first messages entry is a system message asking for very short replies. L1-18 uses it as baseSystem.
     // spstRef: spawn(speechstate, { input: settings }),
     spstRef: spawn(furstate),
     lastResult: null,
@@ -232,30 +232,30 @@ ${input.ragContext || "(no documents retrieved)"}
   initial: "Prepare",
   states: {
     // TODO L1-21: Prepare
-    // entry 发 { type: "PREPARE" }。等到 ASRTTS_READY 才去 WaitToStart。
-    // furstate TODO 3 收到 PREPARE 后 sendBack 的就是 ASRTTS_READY。按钮在这之前不能点。
+    // entry sends { type: "PREPARE" }. Wait for ASRTTS_READY before WaitToStart.
+    // furstate TODO 3 sendBack's ASRTTS_READY after it receives PREPARE. The button cannot be clicked before that.
     Prepare: {
       entry: ({ context }) => context.spstRef.send({ type: "PREPARE" }),
       on: { ASRTTS_READY: "WaitToStart" },
     },
 
     // TODO L1-22: WaitToStart
-    // CLICK 时先 appendGreeting（L1-14），target 是 Loop。
-    // Loop 的初始状态是 Speaking，所以下一句被念出来的就是刚写入的开场白。
+    // On CLICK, first appendGreeting (L1-14), target is Loop.
+    // Loop's initial state is Speaking, so the next line spoken is the greeting just written.
     WaitToStart: {
       on: {
         CLICK: {
           target: "Loop",
-          actions: "appendGreeting", // 先写入开场白，再进入循环
+          actions: "appendGreeting", // Write the greeting first, then enter the loop
         },
       },
     },
 
-    // 主循环：Speaking → Ask → Retrieve → ChatCompletion → Speaking。
-    // 再点按钮，或 Ask 里说出口令，去 Paused。见 L1-28。
+    // Main loop: Speaking → Ask → Retrieve → ChatCompletion → Speaking.
+    // Click the button again, or say a stop command in Ask, to go to Paused. See L1-28.
     Loop: {
       initial: "Speaking",
-      // L1-28 的一条入口：对话进行中再点按钮，停掉说和听，去 Paused。
+      // One way into L1-28: click the button again during the dialogue, stop speaking and listening, go to Paused.
       on: {
         CLICK: {
           target: "#DM.Paused",
@@ -275,8 +275,8 @@ ${input.ragContext || "(no documents retrieved)"}
       },
       states: {
         // TODO L1-23: Speaking
-        // entry 用 spst.speak。utterance 是 messages 最后一条的 content。
-        // SPEAK_COMPLETE 去 Ask。furstate TODO 11 把 response.speak.end 翻译成这个事件。
+        // entry uses spst.speak. utterance is the content of the last message.
+        // SPEAK_COMPLETE goes to Ask. furstate TODO 11 translates response.speak.end into this event.
         Speaking: {
           entry: {
             type: "spst.speak",
@@ -289,11 +289,11 @@ ${input.ragContext || "(no documents retrieved)"}
         },
 
         // TODO L1-24: Ask
-        // entry 发 LISTEN。
-        // RECOGNISED 只把 event.value 写入 lastResult，先不追加 messages。
-        // ASR_NOINPUT 把 lastResult 写成 null。
-        // LISTEN_COMPLETE 再分支：口令去 Paused；lastResult 有字就 appendUserFromSpeech 并去 Retrieve；否则去 NoInput。
-        // furstate 没听见时先送 ASR_NOINPUT，再送 LISTEN_COMPLETE，所以走 NoInput 时 lastResult 已经是 null。
+        // entry sends LISTEN.
+        // RECOGNISED only writes event.value into lastResult; it does not append to messages yet.
+        // ASR_NOINPUT sets lastResult to null.
+        // LISTEN_COMPLETE then branches: a stop command goes to Paused; if lastResult has text, appendUserFromSpeech and go to Retrieve; otherwise go to NoInput.
+        // When furstate hears nothing, it sends ASR_NOINPUT first and then LISTEN_COMPLETE, so lastResult is already null on the way to NoInput.
         Ask: {
           entry: { type: "spst.listen" },
           on: {
@@ -307,7 +307,7 @@ ${input.ragContext || "(no documents retrieved)"}
             },
             LISTEN_COMPLETE: [
               {
-                // 语音暂停：stop / pause / goodbye ...
+                // Voice pause: stop / pause / goodbye ...
                 guard: ({ context }) => {
                   const u = context.lastResult?.[0]?.utterance ?? "";
                   return !!context.lastResult && isStopCommand(u);
@@ -340,9 +340,9 @@ ${input.ragContext || "(no documents retrieved)"}
           },
         },
 
-        // TODO L1-25: NoInput（VG-1）
-        // entry 说 "I didn't catch that. Please say it again."。
-        // SPEAK_COMPLETE 回 Ask。这里不检索，也不调 LLM。
+        // TODO L1-25: NoInput (VG-1)
+        // entry says "I didn't catch that. Please say it again.".
+        // SPEAK_COMPLETE returns to Ask. No retrieval and no LLM call here.
         NoInput: {
           entry: {
             type: "spst.speak",
@@ -354,9 +354,9 @@ ${input.ragContext || "(no documents retrieved)"}
         },
 
         // TODO L1-26: Retrieve
-        // invoke L1-19。input.query 用 lastResult[0].utterance，没有就用空字符串。
-        // onDone 把 event.output 写入 ragContext，去 ChatCompletion。
-        // onError 把 ragContext 写成 ""，仍然去 ChatCompletion，避免卡在检索。
+        // invoke L1-19. input.query uses lastResult[0].utterance, or an empty string if there is none.
+        // onDone writes event.output into ragContext and goes to ChatCompletion.
+        // onError sets ragContext to "" and still goes to ChatCompletion, so a failed retrieval does not get stuck.
         Retrieve: {
           invoke: {
             src: "retrieve",
@@ -377,9 +377,9 @@ ${input.ragContext || "(no documents retrieved)"}
         },
 
         // TODO L1-27: ChatCompletion
-        // invoke L1-17。input 带上 messages 和 ragContext。
-        // onDone 执行 L1-16，回到 Speaking。
-        // onError 追加一条 assistant："Sorry, I had a problem answering."，也回到 Speaking。
+        // invoke L1-17. input includes messages and ragContext.
+        // onDone runs L1-16 and returns to Speaking.
+        // onError appends an assistant message "Sorry, I had a problem answering." and also returns to Speaking.
         ChatCompletion: {
           invoke: {
             src: "chatCompletion",
@@ -409,9 +409,9 @@ ${input.ragContext || "(no documents retrieved)"}
     },
 
     // TODO L1-28: Paused
-    // 进来的两条路：Loop 里再点按钮，或 Ask 里说了 L1-12 的口令。两条路都先 spst.stop，再追加一句暂停提示。
-    // Announce 把 messages 最后一条念出来，SPEAK_COMPLETE 去 Idle。
-    // Idle 再收到 CLICK：追加 "I'm listening again."，回到 Loop.Speaking，说完后继续 Ask。
+    // Two ways in: click the button again inside Loop, or say an L1-12 stop command in Ask. Both call spst.stop first, then append a pause notice.
+    // Announce reads the last message aloud. SPEAK_COMPLETE goes to Idle.
+    // Idle on another CLICK: append "I'm listening again.", return to Loop.Speaking, and continue to Ask after that line is spoken.
     Paused: {
       initial: "Announce",
       states: {
@@ -428,7 +428,7 @@ ${input.ragContext || "(no documents retrieved)"}
         Idle: {
           on: {
             CLICK: {
-              // 先说 “I'm listening again”，再说完后进 Ask
+              // Say "I'm listening again" first, then enter Ask after it has been spoken
               target: "#DM.Loop.Speaking",
               actions: assign(({ context }) => ({
                 messages: [
@@ -450,7 +450,7 @@ ${input.ragContext || "(no documents retrieved)"}
 const dmActor = createActor(dmMachine, {}).start();
 
 dmActor.subscribe((state) => {
-  // 看这里：浏览器 Console（不是下面跑 vite 的终端）
+  // Look here: the browser console (not the terminal running vite below)
   console.log(">>> state:", JSON.stringify(state.value));
   console.log(">>> messages:", state.context.messages);
   console.log(">>> ragContext length:", state.context.ragContext?.length ?? 0);

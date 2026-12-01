@@ -1,6 +1,6 @@
-// Lab 3 VG-1。用 Furhat 当 SISU 的嘴和耳朵。按 L3-7 到 L3-12 读。
-// Part A 的演示在 src/main.ts。两份不要同时跑，都会占同一个 Furhat。
-// 用 SISU 那一份 XState。furhat 目录里另有一份，两份混用时这段机器对不上。
+// Lab 3 VG-1. Furhat is SISU's mouth and ears. Read L3-7 through L3-12.
+// The Part A demo is in src/main.ts. Do not run both at once; they both take the same Furhat.
+// Use the SISU copy of XState. The furhat directory has another copy, and mixing them makes this machine not line up.
 import { setup, createActor, fromPromise, sendTo, assign } from "../../sisu/node_modules/xstate";
 import { dme } from "../../sisu/src/dme";
 import { nlg, nluMapping } from "../../sisu/src/nlug";
@@ -9,8 +9,8 @@ import type { Move } from "../../sisu/src/types";
 
 const FURHATURI = "127.0.0.1:54321";
 
-// 下面五个函数和 main.ts 的 L3-2、L3-3、L3-4 是同一组 Remote API。
-// 不从 main.ts 导入：那个文件一加载就会启动另一段对话。
+// The five functions below are the same Remote API calls as L3-2, L3-3, and L3-4 in main.ts.
+// Do not import them from main.ts: loading that file starts another dialogue.
 async function fhSay(text: string) {
   const encText = encodeURIComponent(text);
   return fetch(`http://${FURHATURI}/furhat/say?text=${encText}&blocking=true`, {
@@ -49,7 +49,8 @@ async function fhLed(red: number, green: number, blue: number) {
   );
 }
 
-// 小写，去掉 ? . ! , '，再把连续空白收成一个空格。听懂表里的键带问号，麦克风结果常常不带。
+// Lowercase, strip ? . ! , ', and collapse runs of whitespace into one space.
+// Keys in the understanding table include question marks; microphone results often do not.
 function normalize(text: string) {
   return text
     .toLowerCase()
@@ -58,11 +59,12 @@ function normalize(text: string) {
     .trim();
 }
 
-// TODO L3-7: 麦克风里的一句变成 SISU 的 moves
-// 先 toLowerCase 再 trim。是 silence、failed、interrupted 或空字符串，返回 [{ type: "icm", content: "con*neg" }]。
-// 这就是 Lab 2 的 L2-21。SISU 会说 Are you there?。
-// 否则用 normalize 和 nluMapping 的每个键比。对上就返回那条 moves。
-// 都对不上返回 []。Lab 2 的 L2-18 看到空数组会道歉。
+// TODO L3-7: turn one microphone utterance into SISU moves
+// toLowerCase, then trim. silence, failed, interrupted, or an empty string
+// returns [{ type: "icm", content: "con*neg" }].
+// That is Lab 2's L2-21. SISU says "Are you there?".
+// Otherwise compare normalize() with each key of nluMapping. A match returns those moves.
+// If nothing matches, return []. Lab 2's L2-18 apologizes when it sees an empty array.
 function movesFor(heard: string): Move[] {
   const raw = heard.toLowerCase().trim();
   if (
@@ -80,22 +82,22 @@ function movesFor(heard: string): Move[] {
   return [];
 }
 
-// TODO L3-8: 两台机器同时跑
-// type: "parallel"。DME invoke sisu 的 dme，id 是 "dmeID"。
-// input 给 { parentRef: self, is: initialIS() }。parentRef 让对话机能把 NEXT_MOVES 送回这台机器。
-// Loop 从 Idle 开始，负责说和听。context.line 先是 ""。
+// TODO L3-8: run both machines at once
+// type: "parallel". DME invokes SISU's dme, with id "dmeID".
+// input is { parentRef: self, is: initialIS() }. parentRef lets the dialogue machine send NEXT_MOVES back to this machine.
+// Loop starts at Idle and handles speaking and listening. context.line starts as "".
 const machine = setup({
   actors: { dme },
   types: {} as {
     context: { line: string };
-    // Idle 只处理这一种事件，所以这里必须带上 value。
+    // Idle only handles this one event, so value has to be included here.
     events: { type: "NEXT_MOVES"; value: Move[] };
   },
 }).createMachine({
   context: { line: "" },
   type: "parallel",
   states: {
-    // L3-8：invoke 的 id 是 dmeID，后面的 sendTo 用这个名字。
+    // L3-8: the invoke id is dmeID. Later sendTo calls use this name.
     DME: {
       invoke: {
         src: "dme",
@@ -107,10 +109,10 @@ const machine = setup({
     Loop: {
       initial: "Idle",
       states: {
-        // TODO L3-9: Idle 接到下一句
-        // 只处理 NEXT_MOVES。events 类型里要带上 value: Move[]，否则后面 event.value 对不上。
-        // sendTo("dmeID") 一条 SAYS，speaker: "sys"，moves 是 event.value。DME 才知道自己刚刚问过什么。
-        // 同时 assign line = nlg(event.value)，去 Speak。
+        // TODO L3-9: Idle receives the next utterance
+        // Handle only NEXT_MOVES. The events type must include value: Move[], or event.value will not match later.
+        // sendTo("dmeID") a SAYS with speaker: "sys" and moves: event.value. Only then does the DME know what it just asked.
+        // At the same time assign line = nlg(event.value), then go to Speak.
         Idle: {
           on: {
             NEXT_MOVES: {
@@ -126,9 +128,9 @@ const machine = setup({
           },
         },
 
-        // TODO L3-10: 红灯，把 line 说完
-        // fromPromise 的 input 类型是 { line: string }。invoke 的 input 返回 { line: context.line }。
-        // 先 fhLed(255, 0, 0)，再 fhSay(input.line)。onDone 去 Listen。onError 去 Fail。
+        // TODO L3-10: red light, say line to the end
+        // The fromPromise input type is { line: string }. The invoke input returns { line: context.line }.
+        // First fhLed(255, 0, 0), then fhSay(input.line). onDone goes to Listen. onError goes to Fail.
         Speak: {
           invoke: {
             src: fromPromise(async ({ input }: { input: { line: string } }) => {
@@ -145,10 +147,10 @@ const machine = setup({
           },
         },
 
-        // TODO L3-11: 关灯听用户，再把结果送回 DME
-        // 先 fhLed(0, 0, 0)，再 fhListen()。
-        // onDone：heard = String(event.output ?? "")，sendTo("dmeID") 一条 SAYS。
-        // speaker: "usr"，moves: movesFor(heard)。然后回 Idle，等下一句 NEXT_MOVES。
+        // TODO L3-11: lights off, listen to the user, then send the result back to the DME
+        // First fhLed(0, 0, 0), then fhListen().
+        // onDone: heard = String(event.output ?? ""), sendTo("dmeID") a SAYS.
+        // speaker: "usr", moves: movesFor(heard). Then return to Idle and wait for the next NEXT_MOVES.
         Listen: {
           invoke: {
             src: fromPromise(async () => {
@@ -173,17 +175,17 @@ const machine = setup({
           },
         },
 
-        // Speak 和 Listen 的 onError 停在这里，并把 event 打出来。
+        // Speak and Listen onError stop here and log the event.
         Fail: {},
       },
     },
   },
 });
 
-// TODO L3-12: 先看向用户，再启动
-// 文件最外层不能写 await，所以包进 main。
-// 先 fhUsers() 打出来，再 fhAttendClosest()，然后 createActor(machine).start()。
-// 看人用的是 L3-3 那两个请求。对话从 DME 的问候开始，不是 main.ts 里问名字的那一段。
+// TODO L3-12: look at the user, then start
+// The top level of the file cannot use await, so this is wrapped in main.
+// First log fhUsers(), then fhAttendClosest(), then createActor(machine).start().
+// Looking at the user uses the two L3-3 requests. The dialogue starts with the DME's greeting, not the name-asking dialogue in main.ts.
 async function main() {
   const users = await fhUsers();
   console.log(users);

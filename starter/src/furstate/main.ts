@@ -1,7 +1,7 @@
 
-// Lab 3 VG-2。本文件按 TODO 1 到 TODO 11 读。做完后 dm.ts 的 spstRef 用 spawn(furstate)。
-// TODO 1: 再从 xstate 引入 assign、enqueueActions。
-// 用途：WebSocket 还没连上时，dm.ts 已经会发 PREPARE。先记在 context 里，连上后再补发。
+// Lab 3 VG-2. Read this file from TODO 1 through TODO 11. When done, dm.ts's spstRef uses spawn(furstate).
+// TODO 1: also import assign and enqueueActions from xstate.
+// Why: dm.ts already sends PREPARE before the WebSocket is connected. Remember it in context, then send it once connected.
 import { setup, fromCallback, sendTo, sendParent, assign, enqueueActions } from "xstate";
 import type { SpeechStateExternalEvent } from "speechstate";
 import { FurstateEvent } from "./types";
@@ -9,12 +9,12 @@ import { FurstateEvent } from "./types";
 const callbackLogic = fromCallback(({ sendBack, receive }) => {
   const ws = new WebSocket("ws://127.0.0.1:9000/v1/events");
 
-  // TODO 2A（先写）: 先有一个不会发丢的 send。
-  // dm.ts 一启动就发 PREPARE，这时候 WebSocket 经常还没打开。
-  // OPEN 之前直接 ws.send 会抛错，命令就丢了。
-  // 在 new WebSocket 下面加上 open、heard、pending，以及 send(data)：
-  // 已 OPEN 就 ws.send，否则推进 pending。
-  // heard 先放着，TODO 4 和 TODO 6 才用它区分「听见了一句」和「听完了但没人说话」。
+  // TODO 2A (write this first): a send that does not drop messages.
+  // dm.ts sends PREPARE as soon as it starts, and the WebSocket is often not open yet.
+  // ws.send before OPEN throws, and the command is lost.
+  // Under new WebSocket, add open, heard, pending, and send(data):
+  // if already OPEN, ws.send; otherwise push onto pending.
+  // heard is unused for now. TODO 4 and TODO 6 use it to tell "heard an utterance" from "listening finished but nobody spoke".
   let open = false;
   let heard = false;
   const pending: string[] = [];
@@ -29,7 +29,7 @@ const callbackLogic = fromCallback(({ sendBack, receive }) => {
     console.log("Event received in the callback", event);
     switch (event.type) {
       case "SPEAK":
-        // TODO 2C（2B 写完再写）: 这个分支改成走 send，不要再直接 ws.send。
+        // TODO 2C (write after 2B): this branch goes through send, not ws.send directly.
         // send({ type: "request.speak.text", text: event.value.utterance });
         send({ type: "request.speak.text", text: event.value.utterance })
         
@@ -44,16 +44,16 @@ const callbackLogic = fromCallback(({ sendBack, receive }) => {
         break;
 
       // TODO 3: case "PREPARE"
-      // 不要发给 Furhat。sendBack({ type: "ASRTTS_READY" })。
-      // dm.ts 的 Prepare 状态一直等这个事件，等到了按钮才能点。
+      // Do not send this to Furhat. sendBack({ type: "ASRTTS_READY" }).
+      // dm.ts's Prepare state waits for this event; the button stays disabled until it arrives.
       case "PREPARE":
         sendBack({ type: "ASRTTS_READY" });
         break;
 
       // TODO 4: case "LISTEN"
-      // 先 heard = false，再 send() 一条 request.listen.start。
-      // 参数：partial: false, stop_user_end: true, stop_no_speech: true, no_speech_timeout: 8。
-      // dm.ts 的 Ask 发的就是 LISTEN，然后等 RECOGNISED 或 ASR_NOINPUT，最后等 LISTEN_COMPLETE。
+      // First heard = false, then send() a request.listen.start.
+      // Parameters: partial: false, stop_user_end: true, stop_no_speech: true, no_speech_timeout: 8.
+      // dm.ts's Ask sends LISTEN, then waits for RECOGNISED or ASR_NOINPUT, and finally LISTEN_COMPLETE.
       case "LISTEN":
         heard = false;
         send({
@@ -66,8 +66,8 @@ const callbackLogic = fromCallback(({ sendBack, receive }) => {
         break;
 
       // TODO 5: case "STOP"
-      // 连发 request.listen.stop 和 request.speak.stop。
-      // 对应 dm.ts 暂停时的 spst.stop：正在说的停掉，正在听的也停掉。
+      // Send request.listen.stop and request.speak.stop one after the other.
+      // This is dm.ts's spst.stop while paused: stop whatever is being said, and stop whatever is being heard.
       case "STOP":
         send({type: "request.listen.stop"});
         send({type: "request.speak.stop"});
@@ -77,10 +77,10 @@ const callbackLogic = fromCallback(({ sendBack, receive }) => {
 
   ws.addEventListener("open", (event) => {
     console.log("Connection opened.", event);
-    // TODO 2B（2A 写完再写）: 连上之后先清队列。
+    // TODO 2B (write after 2A): flush the queue once connected.
     // open = true;
     // pending.splice(0).forEach((raw) => ws.send(raw));
-    // 然后再 sendBack({ type: "WS_CONNECTED" })。
+    // Then sendBack({ type: "WS_CONNECTED" }).
     open = true;
     pending.splice(0).forEach((raw) => ws.send(raw));
     
@@ -90,10 +90,10 @@ const callbackLogic = fromCallback(({ sendBack, receive }) => {
   ws.addEventListener("message", (event) => {
     const ev = JSON.parse(event.data);
     console.log("Message from server ", ev);
-    // TODO 6: 在 sendBack(ev) 之前处理两种听的结果。
-    // response.hear.end 并且 ev.text 有内容：heard = true。
-    // response.listen.end 并且 heard 仍是 false：先 sendBack({ type: "ASR_NOINPUT" })。
-    // 原始 ev 仍然要 sendBack，下面的状态机靠它做翻译。
+    // TODO 6: before sendBack(ev), handle the two listen results.
+    // response.hear.end and ev.text is non-empty: heard = true.
+    // response.listen.end and heard is still false: first sendBack({ type: "ASR_NOINPUT" }).
+    // The original ev is still sent with sendBack; the state machine below translates it.
     if (ev.type === "response.hear.end" && ev.text) heard = true;
     if (ev.type === "response.listen.end" && !heard) {
       sendBack({ type: "ASR_NOINPUT" });
@@ -109,7 +109,7 @@ const callbackLogic = fromCallback(({ sendBack, receive }) => {
 
 const furstate = setup({
   actors: { fhCallback: callbackLogic },
-  // TODO 7: types 加上 context: {} as { preparePending: boolean }。
+  // TODO 7: types also include context: {} as { preparePending: boolean }.
   types: { 
     events: {} as FurstateEvent, 
     context: {} as { preparePending: boolean},
@@ -117,7 +117,7 @@ const furstate = setup({
 
 }).createMachine({
   id: "furstate",
-  // TODO 7 续: context: { preparePending: false },
+  // TODO 7 continued: context: { preparePending: false },
   context: { preparePending: false },
 
   initial: "Start",
@@ -132,18 +132,18 @@ const furstate = setup({
               target: "Connected",
               actions: sendParent({ type: "WS_CONNECTED" }),
             },
-            // TODO 8: 加上 PREPARE。
-            // 只 assign({ preparePending: true })，先不要送进 callback。
-            // Connecting 不接收的事件会被丢掉，PREPARE 一丢，dm.ts 永远停在 Prepare。
+            // TODO 8: add PREPARE.
+            // Only assign({ preparePending: true }). Do not send it into the callback yet.
+            // Events that Connecting does not handle are dropped. If PREPARE is dropped, dm.ts stays in Prepare forever.
             PREPARE: {
               actions: assign({ preparePending: true }),
             }
           },
         },
         Connected: {
-          // TODO 9: entry 用 enqueueActions。
-          // preparePending 为真时，enqueue(sendTo("furhat", { type: "PREPARE" }))，
-          // 再 enqueue(assign({ preparePending: false }))。
+          // TODO 9: entry uses enqueueActions.
+          // When preparePending is true, enqueue(sendTo("furhat", { type: "PREPARE" })),
+          // then enqueue(assign({ preparePending: false })).
           entry: enqueueActions(
             ({ context, enqueue }) => {
               if (!context.preparePending) return;
@@ -155,7 +155,7 @@ const furstate = setup({
             SPEAK: {
               actions: sendTo("furhat", ({ event }) => event),
             },
-            // TODO 10: 照 SPEAK 同样转发 PREPARE、LISTEN、STOP 到 id 为 furhat 的 callback。
+            // TODO 10: forward PREPARE, LISTEN, and STOP to the callback with id furhat, the same way as SPEAK.
             PREPARE: { actions: sendTo("furhat", ({ event }) => event ) },
             LISTEN: { actions: sendTo("furhat", ({ event }) => event ) },
             STOP: { actions: sendTo("furhat", ({ event }) => event ) },
@@ -166,13 +166,13 @@ const furstate = setup({
             "response.speak.end": {
               actions: [sendParent({ type: "SPEAK_COMPLETE" })],
             },
-            // TODO 11: 把 callback 送上来的事件翻译成 dm.ts 认识的事件，再用 sendParent 交出去。
-            // ASRTTS_READY        -> 原样送出
-            // response.hear.end   -> RECOGNISED，value: [{ utterance: String(event.text ?? "") }]
+            // TODO 11: translate events coming up from the callback into events dm.ts knows, then hand them over with sendParent.
+            // ASRTTS_READY        -> send as-is
+            // response.hear.end   -> RECOGNISED, value: [{ utterance: String(event.text ?? "") }]
             // response.listen.end -> LISTEN_COMPLETE
-            // ASR_NOINPUT         -> 原样送出
-            // 顺序要保住：没听见时先 ASR_NOINPUT，再 LISTEN_COMPLETE。
-            // dm.ts 在 LISTEN_COMPLETE 那一刻读 lastResult，之前必须已经写好或清空。
+            // ASR_NOINPUT         -> send as-is
+            // Keep the order: when nothing was heard, ASR_NOINPUT first, then LISTEN_COMPLETE.
+            // dm.ts reads lastResult at the moment of LISTEN_COMPLETE, so it must already be written or cleared.
             "response.hear.end": {
               actions: sendParent(
                 ({ event }) => ({
