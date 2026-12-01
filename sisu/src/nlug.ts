@@ -6,7 +6,7 @@ interface NLUMapping {
 }
 type NLGMapping = [Move, string][];
 
-const nluMapping: NLUMapping = {
+export const nluMapping: NLUMapping = {
   "where is the lecture?": [
     {
       type: "ask",
@@ -37,7 +37,11 @@ const nluMapping: NLUMapping = {
       content: "LT2319",
     },
   ],
+  friday: [{ type: "answer", content: "friday" }], // [lab2] [Task 1] Understand a day answer.
+  thursday: [{ type: "answer", content: "thursday" }],
+  tuesday: [{ type: "answer", content: "tuesday" }],
 };
+
 const nlgMapping: NLGMapping = [
   [{ type: "ask", content: WHQ("booking_course") }, "Which course?"],
   [{ type: "greet", content: null }, "Hello! You can ask me anything!"],
@@ -54,6 +58,16 @@ const nlgMapping: NLGMapping = [
       content: { predicate: "booking_room", argument: "G212" },
     },
     "The lecture is in G212.",
+  ],
+  [{ type: "icm", content: "sem*neg" }, "Sorry, I didn't understand."], // [lab2] [Task 2] Apology when the utterance is not understood.
+  [{ type: "icm", content: "con*neg" }, "Are you there?"], // [lab2] [VG-A] Negative contact.
+  [{ type: "ask", content: WHQ("booking_day") }, "Which day?"], // [lab2] [Task 1] Ask which day.
+  [
+    {
+      type: "answer",
+      content: { predicate: "booking_room", argument: "J440" },
+    },
+    "The lecture is in J440.", // [lab2] [Task 1] Say the Thursday and Tuesday room.
   ],
 ];
 
