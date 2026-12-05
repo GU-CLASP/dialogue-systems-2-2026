@@ -1,6 +1,39 @@
 import { setup, createActor, fromPromise, assign } from "xstate";
 
-const FURHATURI = "127.0.0.1:54321";
+// VG-1
+import OpenAI from "openai";
+import { QdrantClient } from "@qdrant/js-client-rest";
+
+const FURHATURI = "172.30.48.1:54321";
+
+// VG-1 (mostly from lab 1)
+const openai = new OpenAI({
+  baseURL: "http://localhost:11434/v1/",
+  apiKey: "ollama",
+  dangerouslyAllowBrowser: true,
+});
+
+// VG-1
+const embed = async (input: string) =>
+  openai.embeddings
+    .create({
+      model: "qwen3-embedding",
+      input,
+      dimensions: 384,
+    })
+    .then((result) => result.data[0].embedding);
+
+// VG-1
+const qdrant = new QdrantClient({
+  host: "localhost",
+  port: 6333,
+});
+
+// VG-1: message type
+type ChatMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
 
 async function fhVoice(name: string) {
   const myHeaders = new Headers();
@@ -195,6 +228,11 @@ const dmMachine = setup({
   types: {
     context: {} as {
       userSpeech: string;
+
+      // VG-1
+      messages: ChatMessage[];
+      retrievedContext: string;
+      lastResult: string;
     },
   },
 
@@ -204,7 +242,7 @@ const dmMachine = setup({
     }),
     fhHello: fromPromise<any, null>(async () => {
       await fhLED(127, 0, 0); // turning the LED red
-      return fhSay("Hi! What's up?");
+      return fhSay("Hi! Any GU questions?"); // changed from "Hi! What's up?" for VG-1
     }),
     fhL: fromPromise<any, null>(async () => {
       await fhLED(0, 127, 0); // turning the LED green
@@ -215,7 +253,9 @@ const dmMachine = setup({
    }),
    fhRepeat: fromPromise<any, { text: string }>(async ({ input }) => {
       await fhLED(127, 0, 0); // turning the LED red
-      return fhSay(`You said: ${input.text}`);
+
+      // VG-1: speaking the LLM's text
+      return fhSay(input.text);
    }),
    fhPonderingGesture: fromPromise<any, null>(async () => {
       await fhLED(127, 0, 0); // turning the LED red
@@ -225,6 +265,59 @@ const dmMachine = setup({
       await fhLED(127, 0, 0); // turning the LED red
       return laughWithAudio();
    }),
+
+   // VG-1 (from lab 1)
+
+  // adding the generation step: current dialogue history -> LLM + returns text response
+  fetchLLM: fromPromise<string, { messages: ChatMessage[]; retrievedContext: string }>(
+    async ({ input }) => {
+      //console.log("Actor input:", input);
+
+      const response = await openai.chat.completions.create({
+        model: "llama3.2:latest",
+        messages: [
+          { 
+            role: "system",
+            content: `You're a helpful assistant for University of Gothenburg students.
+              Use the retrieved information below to answer the user's question.
+              If the answer is not supported by the retrieved information, 
+              please let the user know that you do not have enough information to answer the question.
+              
+              RETRIEVED INFORMATION START
+
+              ${input.retrievedContext}
+
+              RETRIEVED INFORMATION END`
+          },
+          ...input.messages,
+        ],
+      });
+
+    //console.log("LLM response:", response);
+
+    return response.choices[0].message.content ?? "";
+    }),
+
+  // adding the retrieval step: input: user query -> embedded, output: relevant text from qdrant
+  queryRAG: fromPromise<string, { query: string }>(
+    async ({ input }) => {
+      const embedding = await embed(input.query);
+
+      const result = await qdrant.query("gu-support", {
+        query: embedding,
+        with_payload: true,
+        limit: 3,
+      });
+    
+      // turning returned payloads into one text block
+      const retrievedText = result.points
+        .map((point) => point.payload?.text)
+        .filter((text): text is string => typeof text === "string")
+        .join("\n\n");
+
+      return retrievedText;
+    }),
+
   },
 }).createMachine({
   id: "root",
@@ -232,6 +325,11 @@ const dmMachine = setup({
   // implementing a simple dialogue
   context: {
     userSpeech: "",
+
+    // VG-1: extended context
+    messages: [],
+    retrievedContext: "",
+    lastResult: "",
   },
 
   initial: "Start",
@@ -276,6 +374,12 @@ const dmMachine = setup({
 
           actions: assign({
             userSpeech: ({ event }) => event.output,
+
+            // VG-1
+            messages: ({ context, event }) => [
+              ...context.messages,
+              { role: "user", content: event.output },
+            ],
           }),
         },
         onError: {
@@ -307,7 +411,55 @@ const dmMachine = setup({
         src: "fhLaughGesture",
         input: null,
         onDone: {
+          target: "Retrieve", // changed from Repeat for VG-1
+        },
+        onError: {
+          target: "Fail",
+          actions: ({ event }) => console.error(event),
+        },
+      },
+    },
+
+    // VG-1: retrieving info
+    Retrieve: {
+      invoke: {
+        src: "queryRAG",
+        input: ({ context }) => ({
+          query: context.userSpeech,
+        }),
+        onDone: {
+          target: "Generate",
+          actions: assign({
+            retrievedContext: ({ event }) => event.output,
+          }),
+        },
+        onError: {
+          target: "Fail",
+          actions: ({ event }) => console.error(event),
+        },
+      },
+    },
+
+    // VG-1: generating answer
+    Generate: {
+      invoke: {
+        src: "fetchLLM",
+        input: ({ context }) => ({
+          messages: context.messages,
+          retrievedContext: context.retrievedContext,
+        }),
+        onDone: {
           target: "Repeat",
+          actions: assign({
+            lastResult: ({ event }) => event.output,
+            messages: ({ context, event }) => [
+              ...context.messages,
+              { 
+                role: "assistant", 
+                content: event.output 
+              },
+            ],
+          }),
         },
         onError: {
           target: "Fail",
@@ -321,7 +473,7 @@ const dmMachine = setup({
       invoke: {
         src: "fhRepeat",
         input: ({ context }) => ({
-          text: context.userSpeech,
+          text: context.lastResult, // changed from context.userSpeech for VG-1
         }),
         onDone: {
           target: "Done",
